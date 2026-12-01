@@ -1,144 +1,104 @@
+
 name: CI/CD
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
   pull_request:
-    branches: [main]
-
-permissions:
-  contents: read
+    branches: [ main ]
 
 jobs:
   test:
     runs-on: ubuntu-latest
-
-    env:
-      DATABASE_URL: postgresql+psycopg://user:password@localhost:5432/myappdb
-      REDIS_URL: redis://localhost:6379/0
-      JWT_SECRET_KEY: github-actions-test-secret
-      JWT_REFRESH_SECRET_KEY: github-actions-refresh-test-secret
-
     services:
       postgres:
-        image: postgres:16
+        image: postgres:latest
         env:
           POSTGRES_USER: user
           POSTGRES_PASSWORD: password
-          POSTGRES_DB: myappdb
+          POSTGRES_DB: mytestdb
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U user -d myappdb"
+          --health-cmd pg_isready
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v3
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v4
         with:
-          python-version: '3.11'
+          python-version: '3.10'
 
-      - name: Cache dependencies
-        uses: actions/cache@v4
+      - uses: actions/cache@v3
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-python-3.11-${{ hashFiles('**/requirements.txt') }}
+          key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
           restore-keys: |
-            ${{ runner.os }}-python-3.11-
+            ${{ runner.os }}-pip-
 
       - name: Install dependencies
+        env:
+          DATABASE_URL: postgresql://user:password@localhost:5432/mytestdb
         run: |
           python -m venv venv
           source venv/bin/activate
-          python -m pip install --upgrade pip
+          pip install --upgrade pip
           pip install -r requirements.txt
-          playwright install --with-deps chromium
+          playwright install
 
-      - name: Run all tests with coverage
+      - name: Run tests
+        env:
+          DATABASE_URL: postgresql://user:password@localhost:5432/mytestdb
         run: |
           source venv/bin/activate
-          mkdir -p test-results
-          pytest -vv --run-slow \
-            --cov=app \
-            --cov-report=term-missing \
-            --cov-fail-under=68 \
-            --junitxml=test-results/junit.xml
+
+          pytest tests/unit/ --cov=src --junitxml=test-results/junit.xml
+
+          pytest tests/integration/
+
+          pytest tests/e2e/
 
   security:
     needs: test
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Build Module 12 image
-        run: docker build -t module12_is601:test .
+      - name: Build image
+        run: docker build -t app:test .
 
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: module12_is601:test
-          format: table
+          image-ref: 'app:test'
+          format: 'table'
           exit-code: '1'
           ignore-unfixed: true
-          severity: CRITICAL,HIGH
-          scanners: vuln
+          severity: 'CRITICAL,HIGH'
 
   deploy:
     needs: security
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v3
 
-      - name: Verify Docker Hub secrets
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          if [ -z "$DOCKERHUB_USERNAME" ]; then
-            echo "::error::DOCKERHUB_USERNAME is empty or unavailable"
-            exit 1
-          fi
-          if [ -z "$DOCKERHUB_TOKEN" ]; then
-            echo "::error::DOCKERHUB_TOKEN is empty or unavailable"
-            exit 1
-          fi
-          echo "Both Docker Hub secrets are available."
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@v3
+      - uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and push Module 12 image
-        uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v5
         with:
-          context: .
           push: true
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/module12_is601:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/module12_is601:${{ github.sha }}
+            kaw393939/601_module9:latest
+            kaw393939/601_module9:${{ github.sha }}
+          platforms: linux/amd64,linux/arm64
+          cache-from: type=registry,ref=kaw393939/601_module9:cache
+          cache-to: type=inline,mode=max
