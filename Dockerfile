@@ -1,4 +1,3 @@
-
 FROM python:3.10-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -13,8 +12,8 @@ RUN apt-get update && \
 
 RUN python -m pip install --upgrade pip setuptools>=70.0.0 wheel
 
-RUN groupadd -r appgroup && \
-    useradd -r -g appgroup appuser
+RUN groupadd -g 1000 appgroup && \
+    useradd -u 1000 -g appgroup -m appuser
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
