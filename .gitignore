@@ -7,3 +7,21 @@ __pycache__/
 .pytest_cache
 htmlcov
 .env
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Backup files
+*.backup
+*.backup_*
+*.module11_backup
+backups/
+tests/.module11_backups/
+
+# Test and coverage artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+test-results/
