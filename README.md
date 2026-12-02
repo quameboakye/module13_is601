@@ -1,15 +1,16 @@
-# Module 12: FastAPI Application, Authentication, Database Integration, Testing and CI/CD
+# Module 13: FastAPI Application, JWT Authentication, Testing and CI/CD
 
 ## Project Overview
 
-Module 12 builds on the previous application work by implementing a FastAPI application with user authentication, JWT-based security, database integration, calculation functionality, automated testing, containerization, security scanning, and continuous deployment.
+Module 13 implements a FastAPI application with user registration, JWT authentication, protected calculation endpoints, PostgreSQL database integration, Redis token management, frontend pages, automated testing, Docker containerization, security scanning, and continuous deployment.
 
 The application uses PostgreSQL for persistent data storage and Redis for JWT token blacklist functionality.
 
 ## Repository
 
-- **GitHub:** https://github.com/quameboakye/module12_is601
-- **Docker Hub:** https://hub.docker.com/r/slasha1982/module12_is601
+- **GitHub:** https://github.com/quameboakye/module13_is601
+- **Docker Hub:** https://hub.docker.com/r/slasha1982/module13_is601
+- **GitHub Actions:** https://github.com/quameboakye/module13_is601/actions/workflows/test.yml
 
 ## Technology Stack
 
@@ -17,39 +18,40 @@ The application uses PostgreSQL for persistent data storage and Redis for JWT to
 - FastAPI
 - SQLAlchemy 2
 - Pydantic
-- PostgreSQL 16
+- PostgreSQL 17
 - Redis 7
 - JWT authentication
-- Passlib and bcrypt
+- Password hashing with bcrypt
 - Pytest and pytest-cov
 - Playwright
-- Docker and Docker Buildx
+- Docker and Docker Compose
+- Docker Buildx
 - GitHub Actions
 - Trivy vulnerability scanning
 - Docker Hub
 
 ## Application Features
 
-The application includes:
-
-- FastAPI application and REST API endpoints.
-- SQLAlchemy user and calculation models.
-- Pydantic schemas for request validation and response serialization.
-- User authentication and JWT token functionality.
-- JWT refresh-token support.
+- User registration and authentication.
+- JWT access-token and refresh-token functionality.
+- OAuth2 password authentication endpoint.
 - Redis-backed token blacklist functionality.
 - PostgreSQL database integration.
-- Calculation functionality.
+- SQLAlchemy user and calculation models.
+- Pydantic request validation and response schemas.
+- Protected calculation endpoints.
+- Calculation creation, listing, retrieval, updating, and deletion.
+- Frontend pages for the application.
 - Unit, integration, and end-to-end tests.
 - Docker containerization.
-- Automated CI/CD through GitHub Actions.
-- Container vulnerability scanning using Trivy.
+- Automated CI/CD with GitHub Actions.
+- Trivy container vulnerability scanning.
 - Automated Docker Hub image publishing.
 
 ## Project Structure
 
 ```text
-module12_is601/
+module13_is601/
 ├── .github/
 │   └── workflows/
 │       └── test.yml
@@ -75,10 +77,12 @@ module12_is601/
 │   ├── database_init.py
 │   └── main.py
 ├── tests/
-│   ├── unit/
+│   ├── e2e/
 │   ├── integration/
-│   └── e2e/
+│   ├── unit/
+│   └── conftest.py
 ├── Dockerfile
+├── docker-compose.yml
 ├── .dockerignore
 ├── requirements.txt
 ├── pytest.ini
@@ -90,10 +94,10 @@ module12_is601/
 
 Install:
 
-- Python 3.11 or later
+- Python 3.11
 - Git
 - Docker Engine
-- Docker Compose (if using a separately configured Compose environment)
+- Docker Compose
 
 Verify the installations:
 
@@ -107,8 +111,8 @@ docker compose version
 ## Clone the Repository
 
 ```bash
-git clone https://github.com/quameboakye/module12_is601.git
-cd module12_is601
+git clone https://github.com/quameboakye/module13_is601.git
+cd module13_is601
 ```
 
 ## Python Environment Setup
@@ -131,129 +135,175 @@ pip install -r requirements.txt
 
 The application uses environment-based configuration.
 
-The main environment variables include:
+Important environment variables include:
 
 | Variable | Purpose |
 |---|---|
 | DATABASE_URL | PostgreSQL connection URL |
+| TEST_DATABASE_URL | Test database connection URL |
 | REDIS_URL | Redis connection URL |
-| JWT_SECRET_KEY | JWT signing secret |
+| JWT_SECRET_KEY | JWT access-token signing secret |
 | JWT_REFRESH_SECRET_KEY | JWT refresh-token signing secret |
+| ACCESS_TOKEN_EXPIRE_MINUTES | Access-token expiration |
+| REFRESH_TOKEN_EXPIRE_DAYS | Refresh-token expiration |
+| BCRYPT_ROUNDS | Password hashing cost |
 
-Configure these values in your local environment before starting the application.
+The Docker Compose configuration supplies development values for these variables.
 
-Do not commit `.env` files, database passwords, JWT secrets, or Docker Hub access tokens.
+Do not use development credentials in production. Use strong, independently generated secrets and do not commit real credentials, `.env` files, or access tokens.
+
+## Running the Application with Docker Compose
+
+Build and start the application and its supporting services:
+
+```bash
+docker compose up -d --build
+```
+
+The Compose configuration starts four services:
+
+| Service | Container | Host port |
+|---|---|---:|
+| FastAPI | module13-app | 8004 |
+| PostgreSQL 17 | module13-postgres | 5435 |
+| Redis 7 | module13-redis | 6380 |
+| pgAdmin | module13-pgadmin | 5051 |
+
+Open the application:
+
+- Frontend: http://localhost:8004/
+- Login: http://localhost:8004/login
+- Registration: http://localhost:8004/register
+- Dashboard: http://localhost:8004/dashboard
+- Swagger API documentation: http://localhost:8004/docs
+- OpenAPI specification: http://localhost:8004/openapi.json
+- Health endpoint: http://localhost:8004/health
+- pgAdmin: http://localhost:5051/
+
+Check running containers:
+
+```bash
+docker compose ps
+```
+
+View application logs:
+
+```bash
+docker compose logs -f web
+```
+
+Stop the services:
+
+```bash
+docker compose down
+```
+
+## API Endpoints
+
+### Frontend Pages
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/` | Application home page |
+| GET | `/login` | Login page |
+| GET | `/register` | Registration page |
+| GET | `/dashboard` | User dashboard |
+
+### Health
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health` | Application health check |
+
+### Authentication
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/auth/register` | Register a user |
+| POST | `/auth/login` | Authenticate a user and obtain access and refresh tokens |
+| POST | `/auth/token` | OAuth2 password-flow access token |
+
+### Calculations
+
+Calculation endpoints require an authenticated user.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/calculations` | Create a calculation |
+| GET | `/calculations` | List the authenticated user's calculations |
+| GET | `/calculations/{calc_id}` | Retrieve a calculation |
+| PUT | `/calculations/{calc_id}` | Update a calculation |
+| DELETE | `/calculations/{calc_id}` | Delete a calculation |
+
+The calculation endpoints associate records with the authenticated user and restrict access to that user's calculations.
+
+## Manual API Testing
+
+Open Swagger:
+
+http://localhost:8004/docs
+
+Suggested testing sequence:
+
+1. Register a user with `POST /auth/register`.
+2. Log in with `POST /auth/login`.
+3. Obtain an OAuth2 access token through `POST /auth/token` when using the Swagger Authorize flow.
+4. Authorize protected requests.
+5. Create a calculation using `POST /calculations`.
+6. List calculations using `GET /calculations`.
+7. Retrieve a calculation using `GET /calculations/{calc_id}`.
+8. Update a calculation using `PUT /calculations/{calc_id}`.
+9. Delete a calculation using `DELETE /calculations/{calc_id}`.
+10. Verify that unauthenticated requests and unauthorized access are rejected.
 
 ## Running the Tests
 
-Run the complete test suite:
+The project includes unit, integration, and end-to-end tests.
+
+Run the test suite inside the application container:
 
 ```bash
-pytest -vv --run-slow
+docker compose exec web python -m pytest -v
 ```
 
-Run the tests with coverage:
+Run the suite including slow tests:
 
 ```bash
-pytest -vv --run-slow \
-  --cov=app \
-  --cov-report=term-missing
+docker compose exec web python -m pytest -v --run-slow
 ```
+
+The pytest configuration generates terminal and HTML coverage reports.
 
 The latest verified local test run produced:
 
-- **103 tests passed**
-- **68.21% code coverage**
-- No failing tests.
+- **100 tests collected**
+- **99 passed**
+- **1 skipped**
+- **66% total code coverage**
+- **0 failed tests**
 
-The GitHub Actions test job currently enforces a minimum coverage threshold of 68%.
+The skipped test is a slow integration test that can be included with `--run-slow`.
 
-The test suite includes unit, integration, and end-to-end tests.
+## Docker Image
 
-## Docker Configuration
+The application is built using the Python 3.11 slim base image.
 
-The root Dockerfile builds the Module 12 FastAPI application using Python 3.11 slim.
-
-The image includes:
+The Dockerfile includes:
 
 - Application dependency installation.
 - Application source code.
 - A non-root application user.
-- A container health check.
-- Uvicorn as the application server.
+- Database initialization.
+- Uvicorn application server.
+- Container health check.
 
-The application starts using:
-
-```bash
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
-```
-
-Build the local Docker image:
+Build the local image:
 
 ```bash
-docker build -t module12_is601:test .
+docker build -t module13_is601:test .
 ```
 
-Run the locally built image after configuring the required environment variables and ensuring PostgreSQL and Redis are reachable from the container.
-
-Example:
-
-```bash
-docker run -d \
-  --name module12-app-example \
-  --add-host=host.docker.internal:host-gateway \
-  -p 8003:8000 \
-  -e DATABASE_URL="postgresql+psycopg://DB_USER:DB_PASSWORD@host.docker.internal:5434/DB_NAME" \
-  -e REDIS_URL="redis://host.docker.internal:6379/0" \
-  -e JWT_SECRET_KEY="replace-with-a-secure-secret" \
-  -e JWT_REFRESH_SECRET_KEY="replace-with-a-secure-refresh-secret" \
-  module12_is601:test
-```
-
-Check the running container:
-
-```bash
-docker ps
-docker logs --tail 50 module12-app
-```
-
-## Application Verification
-
-The following endpoints were verified against the locally running Module 12 container:
-
-| Endpoint | Result |
-|---|---|
-| `/health` | HTTP 200 |
-| `/docs` | HTTP 200 |
-| `/openapi.json` | HTTP 200 |
-
-The health endpoint returned:
-
-```json
-{"status":"ok"}
-```
-
-### Manual API checks in Swagger
-
-Open `http://localhost:8002/docs` in your browser.
-
-1. Register a user using `POST /users/register`. Supply all required fields, including `confirm_password`.
-2. Log in using `POST /users/login` with the registered username and password.
-3. Select **Authorize** and authenticate using the `/auth/token` OAuth2 form.
-4. Test the protected calculation endpoints: create, list, retrieve, update, and delete calculations.
-5. Verify that invalid calculation input, such as division by zero, is rejected.
-
-PostgreSQL connectivity was verified from inside the application container using:
-
-```sql
-SELECT 1;
-```
-
-The query returned `1`.
-
-Redis connectivity was also verified from inside the application container using `PING`, which returned `True`.
-
-The local application container reported a healthy status.
+The application listens on port 8000 inside the container.
 
 ## GitHub Actions CI/CD
 
@@ -261,39 +311,41 @@ The workflow is located at:
 
 `.github/workflows/test.yml`
 
-It runs automatically when changes are pushed to the `main` branch or when a pull request targets `main`.
+It runs automatically when changes are pushed to `main` or when a pull request targets `main`.
 
-The workflow contains three jobs:
+The pipeline contains three jobs.
 
 ### 1. Test
 
-- Sets up Python 3.11.
-- Starts PostgreSQL 16 and Redis 7 services.
+- Uses Python 3.11.
+- Starts PostgreSQL 17 and Redis 7 services.
 - Installs project dependencies.
 - Installs Playwright and Chromium.
-- Runs the test suite.
-- Generates a coverage report.
-- Enforces the configured coverage threshold.
+- Runs the automated test suite.
+- Generates test and coverage reports.
+- Uploads test reports as workflow artifacts.
 
 ### 2. Security
 
-- Builds the Module 12 Docker image.
+- Builds the Docker image.
 - Runs Trivy vulnerability scanning.
-- Checks for CRITICAL and HIGH vulnerabilities.
+- Checks for HIGH and CRITICAL vulnerabilities.
 - Fails the job when qualifying vulnerabilities are detected.
+
+The scan is configured to ignore unfixed vulnerabilities.
 
 ### 3. Deploy
 
-- Runs after the security job succeeds.
-- Executes for pushes to the `main` branch.
+- Runs after the test and security jobs succeed.
+- Publishes images for pushes to `main`.
 - Authenticates with Docker Hub using GitHub Actions secrets.
-- Builds and publishes the Module 12 Docker image.
+- Builds and pushes multi-platform Docker images.
 
-The workflow publishes two tags:
+The workflow publishes two image tags:
 
 ```text
-DOCKERHUB_USERNAME/module12_is601:latest
-DOCKERHUB_USERNAME/module12_is601:<commit-sha>
+slasha1982/module13_is601:latest
+slasha1982/module13_is601:<commit-sha>
 ```
 
 Configure these GitHub Actions secrets:
@@ -301,75 +353,105 @@ Configure these GitHub Actions secrets:
 - `DOCKERHUB_USERNAME`
 - `DOCKERHUB_TOKEN`
 
-Never put Docker Hub credentials directly in the workflow or application source code.
+Never place Docker Hub credentials directly in the workflow or application source code.
 
 ## Deployment Verification
 
-The latest verified GitHub Actions run completed successfully:
+The latest GitHub Actions workflow completed successfully.
 
-- Test job: passed.
-- Security job: passed.
-- Deploy job: passed.
+The following pipeline stages passed:
 
-The local Docker container was also verified independently.
+- Test.
+- Security.
+- Deploy.
 
-The following checks succeeded:
+The successful workflow was triggered by commit:
 
-- Container health status: healthy.
-- FastAPI health endpoint: HTTP 200.
-- FastAPI documentation endpoint: HTTP 200.
-- OpenAPI JSON endpoint: HTTP 200.
-- PostgreSQL connection: successful.
-- Redis connection: successful.
+`4b3bc4accc43835ea9910070e5b7d131e0136465`
 
-The local container test used the locally built image. The published Docker Hub image was subsequently pulled and run independently using a separate container.
+The Docker Hub repository is:
 
-The independently running Docker Hub container passed the following checks:
+https://hub.docker.com/r/slasha1982/module13_is601
 
-- Container status: running and healthy.
-- `/health`: HTTP 200.
-- `/docs`: HTTP 200.
-- `/openapi.json`: HTTP 200.
-- PostgreSQL connectivity: `SELECT 1` returned `1`.
-- Redis connectivity: `PING` returned `True`.
+The following tags were confirmed in Docker Hub:
 
-The published image was tested on host port 8003, separately from the original local application container on port 8002.
+- `latest`
+- `4b3bc4accc43835ea9910070e5b7d131e0136465`
+
+The published image was independently pulled:
+
+```bash
+docker pull slasha1982/module13_is601:latest
+```
+
+It was then started in a separate container using the Module 13 Docker network:
+
+```bash
+docker run -d \
+  --name module13-dockerhub-test \
+  --network module13_network \
+  -p 8006:8000 \
+  -e DATABASE_URL="postgresql://postgres:postgres@db:5432/fastapi_db" \
+  -e REDIS_URL="redis://redis:6379/0" \
+  -e JWT_SECRET_KEY="module13-test-secret-key-at-least-32-characters" \
+  -e JWT_REFRESH_SECRET_KEY="module13-refresh-secret-key-at-least-32-chars" \
+  slasha1982/module13_is601:latest
+```
+
+The independent Docker Hub container passed these checks:
+
+| Verification | Result |
+|---|---|
+| Docker Hub image pull | Successful |
+| Container startup | Successful |
+| Container health check | Healthy |
+| `/health` endpoint | HTTP 200 |
+| Health response | `{"status":"ok"}` |
+
+The health endpoint was tested with:
+
+```bash
+curl -i http://localhost:8006/health
+```
+
+The published image returned HTTP 200 with the expected JSON response.
 
 ## Security Considerations
 
 Before production use:
 
-- Use strong, independently generated JWT secrets.
+- Generate strong, independent JWT secrets.
 - Use secure database credentials.
-- Store sensitive configuration in a secrets manager or protected environment variables.
+- Store sensitive configuration in a secrets manager.
 - Use HTTPS for external application traffic.
 - Restrict database and Redis network access.
-- Continue monitoring dependencies and container vulnerabilities.
+- Monitor dependencies and container vulnerabilities.
 - Review authentication, authorization, and token expiration settings.
-
-Development credentials must not be used in production.
+- Replace development credentials before deployment.
 
 ## Submission Checklist
 
 - [x] FastAPI application implemented.
-- [x] SQLAlchemy models and database integration.
-- [x] Pydantic schemas and validation.
-- [x] JWT authentication functionality.
+- [x] User registration and JWT authentication implemented.
+- [x] Access-token and refresh-token functionality.
 - [x] Redis-backed token blacklist functionality.
+- [x] PostgreSQL database integration.
+- [x] Protected calculation endpoints.
+- [x] Frontend pages implemented.
 - [x] Unit, integration, and end-to-end tests executed.
 - [x] Local Docker image built successfully.
-- [x] Local application container reported healthy.
-- [x] Health endpoint returned HTTP 200.
-- [x] API documentation returned HTTP 200.
-- [x] OpenAPI JSON endpoint returned HTTP 200.
-- [x] PostgreSQL connectivity verified.
-- [x] Redis connectivity verified.
+- [x] Local test suite completed with 99 passed and 1 skipped.
 - [x] GitHub Actions test job passed.
 - [x] GitHub Actions security job passed.
 - [x] GitHub Actions deployment job passed.
-- [x] Verify the published Docker Hub image by pulling and running it independently.
-- [ ] Capture screenshots of successful GitHub Actions and Docker Hub publication.
-- [ ] Confirm all documentation matches the final assignment rubric.
+- [x] Docker Hub image published.
+- [x] Docker Hub image pulled independently.
+- [x] Published image container reported healthy.
+- [x] Published image health endpoint returned HTTP 200.
+- [ ] Capture screenshots of the application and Swagger documentation.
+- [ ] Capture screenshots of GitHub Actions and Docker Hub publication.
+- [ ] Review REFLECTION.md.
+- [ ] Confirm all documentation matches the final assignment requirements.
 
 ## Author
 
